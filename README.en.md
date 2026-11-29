@@ -61,6 +61,22 @@ validatePostalCodeJP("150--0001", { includeDetails: true })
 | `isStrictPhoneNumberJP(value, options?)` | Checks the number kind and validates the grouping and allowed notation. |
 | `validateStrictPhoneNumberJP(value, options?)` | Uses the strict check and returns the recognized kind and notation or a failure reason. |
 
+The simple `isMobilePhoneJP` check accepts the unhyphenated toll-free number `08001234567` and the partially hyphenated `090-12345678`. For a mobile-only field, use `isStrictPhoneNumberJP` with `kinds: ["mobile"]`. Use `validateStrictPhoneNumberJP` with the same settings if the field needs a failure reason.
+
+```ts
+const mobileOnly = { kinds: ["mobile"] } as const
+
+isMobilePhoneJP("08001234567") // true
+isStrictPhoneNumberJP("08001234567", mobileOnly) // false
+validateStrictPhoneNumberJP("08001234567", mobileOnly)
+// { ok: false, reason: "kind_not_allowed" }
+
+isMobilePhoneJP("090-12345678") // true
+isStrictPhoneNumberJP("090-12345678", mobileOnly) // false
+validateStrictPhoneNumberJP("090-12345678", mobileOnly)
+// { ok: false, reason: "invalid_format" }
+```
+
 `StrictPhoneNumberOptions.kinds` specifies which kinds to accept. The default is `mobile`, `ip`, and `tollFree`. An empty array accepts zero kinds.
 
 | Kind | Domestic examples |
@@ -122,7 +138,15 @@ The `060` check follows the number ranges described in the changelog. [Number ra
 
 ### Katakana and furigana
 
-`isKatakana(value)` checks a nonempty string for fullwidth katakana, prolonged sound marks, middle dots, and whitespace. For a name-reading field, use `isFurigana(value, options?)` or `validateFurigana(value, options?)`. A valid furigana value contains at least one katakana from `ァ` through `ヶ` and can include `ー`, `・`, and ASCII or ideographic spaces.
+`isKatakana(value)` accepts a nonempty string made up of fullwidth katakana, prolonged sound marks, middle dots, and whitespace. It accepts tabs and line breaks, as well as input made up entirely of whitespace or marks. For a name-reading field, use `isFurigana(value, options?)` or `validateFurigana(value, options?)` if you need a failure reason. A valid furigana value contains at least one katakana from `ァ` through `ヶ` and can include `ー`, `・`, and ASCII or ideographic spaces.
+
+```ts
+isKatakana("タナカ\tタロウ") // true
+isFurigana("タナカ\tタロウ") // false
+
+isKatakana("　・ー") // true
+isFurigana("　・ー") // false
+```
 
 | `FuriganaFailureReason` | Condition |
 | --- | --- |
@@ -143,6 +167,15 @@ validateFurigana("カ\u3099", { normalization: "NFC" }) // { ok: true }
 ### Fullwidth fields
 
 `isZenkaku(value, options?)` checks for a nonempty string free of printable ASCII, including ASCII spaces. Enable `rejectHalfwidthKana` to also reject characters from `U+FF66` to `U+FF9F`. Enable `rejectControlCharacters` to reject C0 and C1 controls, including tabs and line breaks. Both options default to `false` in `ZenkakuOptions`.
+
+Even with both options enabled, emoji and the halfwidth middle dot `･` (`U+FF65`) pass. If a field accepts only certain characters, check the input against the character set allowed for that field.
+
+```ts
+const options = { rejectHalfwidthKana: true, rejectControlCharacters: true } as const
+
+isZenkaku("🙂", options) // true
+isZenkaku("･", options) // true
+```
 
 `validateZenkaku` returns `{ ok: true }` or `{ ok: false, reason }`. Reasons are evaluated in this order.
 

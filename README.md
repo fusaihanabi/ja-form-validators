@@ -173,7 +173,7 @@ validatePostalCodeJP("150🙂0001", { includeDetails: true })
 
 ### `isMobilePhoneJP(value: string): boolean`
 
-`060`・`070`・`080`・`090` で始まる携帯電話番号の国内表記を判定します。`060` は直後に `1`〜`9` が続く11桁が対象です。
+`060`・`070`・`080`・`090` で始まる携帯電話番号らしい国内表記を簡易判定します。`060` は直後に `1`〜`9` が続く11桁が対象です。
 
 ```ts
 isMobilePhoneJP("090-1234-5678") // true
@@ -181,6 +181,22 @@ isMobilePhoneJP("08012345678")   // true
 isMobilePhoneJP("060-1234-5678") // true
 isMobilePhoneJP("060-0234-5678") // false
 isMobilePhoneJP("03-1234-5678")  // false
+```
+
+簡易判定では、ハイフンなしのフリーダイヤル `08001234567` や、ハイフンが片方だけの `090-12345678` も通ります。携帯電話専用欄では `isStrictPhoneNumberJP` に `kinds: ["mobile"]` を指定してください。入力欄に失敗理由を表示する場合は、同じ設定で `validateStrictPhoneNumberJP` を使えます。
+
+```ts
+const mobileOnly = { kinds: ["mobile"] } as const
+
+isMobilePhoneJP("08001234567") // true
+isStrictPhoneNumberJP("08001234567", mobileOnly) // false
+validateStrictPhoneNumberJP("08001234567", mobileOnly)
+// { ok: false, reason: "kind_not_allowed" }
+
+isMobilePhoneJP("090-12345678") // true
+isStrictPhoneNumberJP("090-12345678", mobileOnly) // false
+validateStrictPhoneNumberJP("090-12345678", mobileOnly)
+// { ok: false, reason: "invalid_format" }
 ```
 
 `060` の番号構成は、2024年12月20日付の電気通信番号計画の変更で施行されました。この API は番号形式を判定します。利用者への提供開始時期は事業者の案内を参照してください。 [総務省告示第441号](https://public-comment.e-gov.go.jp/pcm/download?seqNo=0000284288) · [携帯事業者5社の提供開始延期の発表](https://www.docomo.ne.jp/info/news_release/2026/07/08_00.html)
@@ -333,12 +349,22 @@ isStrictPhoneNumberJP("08001234567", { kinds: ["mobile"], kindMatching: "compati
 
 ### `isKatakana(value: string): boolean`
 
-全角カタカナ、空白、長音符、中黒で構成されているかを判定します。
+全角カタカナ、空白、長音符、中黒で構成される空でない文字列を受け付けます。
 
 ```ts
 isKatakana("タナカ") // true
 isKatakana("タナカ タロウ") // true
 isKatakana("たなか") // false
+```
+
+空白にはタブや改行も含まれ、空白や記号だけの入力も通ります。氏名のフリガナ欄には、カタカナを1文字以上求め、空白を半角・全角スペースに限る `isFurigana` を使ってください。失敗理由が必要な場合は `validateFurigana` を使えます。
+
+```ts
+isKatakana("タナカ\tタロウ") // true
+isFurigana("タナカ\tタロウ") // false
+
+isKatakana("　・ー") // true
+isFurigana("　・ー") // false
 ```
 
 ### `isFurigana(value: string, options?: FuriganaOptions): boolean`
@@ -404,6 +430,15 @@ isZenkaku("山田Taro") // false
 isZenkaku("ﾀﾅｶ") // true
 isZenkaku("ﾀﾅｶ", { rejectHalfwidthKana: true }) // false
 isZenkaku("山田\t太郎", { rejectControlCharacters: true }) // false
+```
+
+両方の設定を有効にしても、絵文字や `rejectHalfwidthKana` の対象範囲（`U+FF66`〜`U+FF9F`）外の半角中黒 `･`（`U+FF65`）は通ります。入力欄で使える文字を限定する場合は、その欄で許可する文字の範囲を指定して判定してください。
+
+```ts
+const options = { rejectHalfwidthKana: true, rejectControlCharacters: true } as const
+
+isZenkaku("🙂", options) // true
+isZenkaku("･", options) // true
 ```
 
 ### 理由付きの判定 `validateZenkaku`
