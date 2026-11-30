@@ -120,6 +120,34 @@ validateStrictPhoneNumberJP("090-12345678", options)
 
 Misplaced separators such as `09012-345678` receive the general `invalid_format` result. `includeDetails` defaults to `false`.
 
+#### Phone number correction suggestions
+
+Pass `includeSuggestion: true` to enable correction details and get a `suggestion` on an `invalid_format` result when exactly one correction passes the same `kinds`, `format`, and `kindMatching` settings. The suggestion removes one domestic leading `0` after `+81` or adds missing hyphens while keeping the ones already entered. `ok` describes the original input. You can present the suggestion to the user and validate the value they choose.
+
+```ts
+import { validateStrictPhoneNumberJP } from "ja-form-validators"
+
+const options = { kinds: ["landline", "mobile"], format: "either", includeSuggestion: true } as const
+
+validateStrictPhoneNumberJP("+81-03-1234-5678", options)
+// { ok: false, reason: "invalid_format", detail: "domestic_trunk_prefix", suggestion: "+81-3-1234-5678" }
+
+validateStrictPhoneNumberJP("090-12345678", options)
+// { ok: false, reason: "invalid_format", detail: "partial_separator", suggestion: "090-1234-5678" }
+
+const mobileAndTollFree = { kinds: ["mobile", "tollFree"], includeSuggestion: true } as const
+
+validateStrictPhoneNumberJP("0800123-4567", mobileAndTollFree)
+// { ok: false, reason: "invalid_format", detail: "partial_separator", suggestion: "0800-123-4567" }
+
+validateStrictPhoneNumberJP("0800123-4567", { ...mobileAndTollFree, kindMatching: "compatible" })
+// { ok: false, reason: "invalid_format", detail: "partial_separator" }
+```
+
+The last example returns only `detail` because both `080-0123-4567` and `0800-123-4567` pass. The function also omits the suggestion when both types of correction are needed.
+
+The options type is `StrictPhoneNumberSuggestionOptions` and the return type is `StrictPhoneNumberSuggestionResult`. When `ok` is `false` and `reason` is `invalid_format`, you can read `suggestion` as `string | undefined`. When `includeSuggestion` is omitted or set to `false`, `includeDetails` controls whether a detail code is returned, as before.
+
 #### Number kind matching and migration from 0.9.0
 
 `kindMatching: "specific"` is the default since 1.0.0. It identifies the number kind from the digits, checks the notation for that kind, then applies `kinds` and `format`. For example, `08001234567` is classified as `tollFree`, so a mobile-only field returns `kind_not_allowed`.

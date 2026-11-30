@@ -227,6 +227,12 @@ isMobilePhoneJP("090-1234-5678")
                 <div class="contact-result">
                   <h4>問い合わせ先の判定</h4>
                   <p id="contactFeedback" role="status"></p>
+                  <div id="contactSuggestion" hidden>
+                    <button id="contactApplySuggestion" type="button"
+                      class="button button-small button-outline feedback-action" aria-describedby="contactFeedback">
+                      この番号に修正
+                    </button>
+                  </div>
                 </div>
                 <div id="demoResults" class="demo-results"></div>
               </div>
@@ -356,7 +362,7 @@ isMobilePhoneJP("090-1234-5678")
             </div>
             <div class="panel api-panel">
               <h3>validateStrictPhoneNumberJP</h3>
-              <p class="muted">理由コードと、設定に応じて形式を直す手がかりを返します。</p>
+              <p class="muted">理由コードを返します。<code>includeSuggestion</code> を有効にすると、候補が1つに定まる場合に修正後の値も返します。</p>
               <code>{ ok: false, reason: "format_not_allowed" }</code>
             </div>
             <div class="panel api-panel">
@@ -576,6 +582,8 @@ isStrictPhoneNumberJP(value)
       const contactKinds = document.getElementById("contactKinds")
       const contactKindMatching = document.getElementById("contactKindMatching")
       const contactFeedback = document.getElementById("contactFeedback")
+      const contactSuggestion = document.getElementById("contactSuggestion")
+      const contactApplySuggestion = document.getElementById("contactApplySuggestion")
       const contactExamples = {
         domestic: "03-1234-5678",
         international: "+81-3-1234-5678",
@@ -611,10 +619,16 @@ isStrictPhoneNumberJP(value)
           kinds: mobileOnly ? ["mobile"] : ["landline", "mobile"],
           format,
           kindMatching: contactKindMatching.value,
-          includeDetails: true,
+          includeSuggestion: true,
         })
-        if (!result.ok && result.reason === "invalid_format" && result.detail) {
-          contactFeedback.textContent = contactDetailMessages[result.detail]
+        const formatError = !result.ok && result.reason === "invalid_format" ? result : undefined
+        const suggestion = formatError?.suggestion
+        contactSuggestion.hidden = suggestion === undefined
+        contactApplySuggestion.value = suggestion ?? ""
+
+        if (formatError?.detail) {
+          const message = contactDetailMessages[formatError.detail]
+          contactFeedback.textContent = suggestion ? `${message} 修正候補は ${suggestion} です。` : message
           return
         }
         contactFeedback.textContent = result.ok
@@ -642,6 +656,11 @@ isStrictPhoneNumberJP(value)
       contactFormat.addEventListener("change", renderResults)
       contactKinds.addEventListener("change", renderResults)
       contactKindMatching.addEventListener("change", renderResults)
+      contactApplySuggestion.addEventListener("click", () => {
+        input.value = contactApplySuggestion.value
+        renderResults()
+        input.focus()
+      })
       renderResults()
 
       document.querySelectorAll("[data-phone-example]").forEach((button) => {

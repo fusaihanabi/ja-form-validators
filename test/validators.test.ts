@@ -325,6 +325,72 @@ describe("strict phone number format details", () => {
   })
 })
 
+describe("strict phone number correction suggestions", () => {
+  const options = { format: "either", includeSuggestion: true, kinds: ["landline", "mobile", "ip", "tollFree"] } as const
+  const invalidFormat = { ok: false, reason: "invalid_format" }
+
+  it.each([
+    ["+81-03-1234-5678", "domestic_trunk_prefix", "+81-3-1234-5678"],
+    ["+810312345678", "domestic_trunk_prefix", "+81312345678"],
+    ["090-12345678", "partial_separator", "090-1234-5678"],
+    ["011-2345678", "partial_separator", "011-234-5678"],
+    ["0501234-5678", "partial_separator", "050-1234-5678"],
+    ["0120-123456", "partial_separator", "0120-123-456"],
+    ["+813-1234-5678", "partial_separator", "+81-3-1234-5678"],
+    ["+81-9012345678", "partial_separator", "+81-90-1234-5678"],
+  ])("suggests a valid correction for %s", (value, detail, suggestion) => {
+    expect(validateStrictPhoneNumberJP(value, options)).toStrictEqual({ ...invalidFormat, detail, suggestion })
+    expect(isStrictPhoneNumberJP(value, options)).toBe(false)
+    expect(isStrictPhoneNumberJP(suggestion, options)).toBe(true)
+  })
+
+  it.each([
+    ["+81-03-1234-5678", { ...options, format: "domestic" }],
+    ["+81-03-1234-5678", { ...options, kinds: ["mobile"] }],
+    ["090-12345678", { ...options, format: "international" }],
+    ["090-12345678", { ...options, kinds: ["landline"] }],
+    ["09012-345678", options],
+    ["090--12345678", options],
+    ["+81-03-12345678", options],
+  ] as const)("omits corrections outside the supported rules or settings for %s", (value, settings) => {
+    expect(validateStrictPhoneNumberJP(value, settings)).toStrictEqual(invalidFormat)
+  })
+
+  it("reports a detail without a suggestion when both 0800 groupings are valid", () => {
+    const settings = { ...options, kinds: ["mobile", "tollFree"], kindMatching: "compatible" } as const
+    expect(isStrictPhoneNumberJP("080-0123-4567", settings)).toBe(true)
+    expect(isStrictPhoneNumberJP("0800-123-4567", settings)).toBe(true)
+    expect(validateStrictPhoneNumberJP("0800123-4567", settings)).toStrictEqual({
+      ...invalidFormat, detail: "partial_separator",
+    })
+    expect(validateStrictPhoneNumberJP("0800123-4567", { ...settings, kindMatching: "specific" })).toStrictEqual({
+      ...invalidFormat, detail: "partial_separator", suggestion: "0800-123-4567",
+    })
+    expect(validateStrictPhoneNumberJP("0800123-4567", { ...settings, kinds: ["mobile"] })).toStrictEqual({
+      ...invalidFormat, detail: "partial_separator", suggestion: "080-0123-4567",
+    })
+  })
+
+  it("enables details with suggestions and honors disabling suggestions", () => {
+    const value = "090-12345678"
+    const detailOnly = { ...invalidFormat, detail: "partial_separator" }
+    expect(validateStrictPhoneNumberJP(value, { includeSuggestion: false })).toStrictEqual(invalidFormat)
+    expect(validateStrictPhoneNumberJP(value, { includeDetails: true, includeSuggestion: false })).toStrictEqual(detailOnly)
+    expect(validateStrictPhoneNumberJP(value, { includeDetails: false, includeSuggestion: true })).toStrictEqual({
+      ...detailOnly, suggestion: "090-1234-5678",
+    })
+  })
+
+  it.each([
+    ["", options, { ok: false, reason: "empty" }],
+    ["090-1234-5678", options, { ok: true, kind: "mobile", format: "domestic" }],
+    ["090-1234-5678", { ...options, kinds: ["landline"] }, { ok: false, reason: "kind_not_allowed" }],
+    ["090-1234-5678", { ...options, format: "international" }, { ok: false, reason: "format_not_allowed" }],
+  ] as const)("preserves the result shape outside format errors for %j", (value, settings, result) => {
+    expect(validateStrictPhoneNumberJP(value, settings)).toStrictEqual(result)
+  })
+})
+
 describe("phone number kind matching", () => {
   const mobileOnly = { kinds: ["mobile"], format: "either" } as const
   const bothKinds = { kinds: ["mobile", "tollFree"], format: "either" } as const

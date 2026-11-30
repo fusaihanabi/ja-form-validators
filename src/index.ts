@@ -105,6 +105,10 @@ export interface StrictPhoneNumberValidationOptions<IncludeDetails extends boole
   includeDetails?: IncludeDetails
 }
 
+export interface StrictPhoneNumberSuggestionOptions extends StrictPhoneNumberValidationOptions {
+  includeSuggestion: boolean
+}
+
 export type StrictPhoneNumberFailureReason =
   | "empty"
   | "invalid_format"
@@ -119,6 +123,12 @@ export type StrictPhoneNumberResult<IncludeDetails extends boolean = false> =
     ? { ok: false; reason: "invalid_format"; detail?: StrictPhoneNumberFormatDetail }
       | { ok: false; reason: Exclude<StrictPhoneNumberFailureReason, "invalid_format"> }
     : { ok: false; reason: StrictPhoneNumberFailureReason })
+
+type StrictPhoneNumberInvalidFormat = Extract<StrictPhoneNumberResult<true>, { reason: "invalid_format" }>
+
+export type StrictPhoneNumberSuggestionResult =
+  | Exclude<StrictPhoneNumberResult<true>, StrictPhoneNumberInvalidFormat>
+  | (StrictPhoneNumberInvalidFormat & { suggestion?: string })
 
 const strictPhoneValidators: Record<PhoneNumberKind, (value: string) => boolean> = {
   landline: isLandlinePhoneJP,
@@ -184,15 +194,15 @@ function checkStrictPhoneNumber(
   return { ok: true, kind, format: inputFormat }
 }
 
-function hasMissingPhoneSeparators(value: string, options: StrictPhoneNumberOptions): boolean {
-  if (!/^\+?\d+(?:-\d+)+$/.test(value)) return false
+function* completePhoneSeparators(value: string, options: StrictPhoneNumberOptions): Generator<string, void> {
+  if (!/^\+?\d+(?:-\d+)+$/.test(value)) return
 
   const international = value.startsWith("+")
   const groups = value.split("-")
-  if (groups.length >= (international ? 4 : 3)) return false
+  if (groups.length >= (international ? 4 : 3)) return
 
   const unhyphenated = groups.join("")
-  if (!checkStrictPhoneNumber(unhyphenated, options).ok) return false
+  if (!checkStrictPhoneNumber(unhyphenated, options).ok) return
 
   const existingSeparators: number[] = []
   let offset = 0
@@ -218,24 +228,36 @@ function hasMissingPhoneSeparators(value: string, options: StrictPhoneNumberOpti
         unhyphenated.slice(areaEnd, exchangeEnd),
         unhyphenated.slice(exchangeEnd),
       ].join("-")
-      if (checkStrictPhoneNumber(candidate, options).ok) return true
+      if (checkStrictPhoneNumber(candidate, options).ok) yield candidate
     }
   }
-  return false
 }
 
-function strictPhoneNumberFormatDetail(
+function strictPhoneNumberCorrection(
   value: string,
   options: StrictPhoneNumberOptions,
-): StrictPhoneNumberFormatDetail | undefined {
+  includeSuggestion: boolean,
+): { detail: StrictPhoneNumberFormatDetail; suggestion?: string } | undefined {
   const withoutTrunkPrefix = value.replace(/^(\+81-?)0/, "$1")
   if (withoutTrunkPrefix !== value && checkStrictPhoneNumber(withoutTrunkPrefix, options).ok) {
-    return "domestic_trunk_prefix"
+    return includeSuggestion
+      ? { detail: "domestic_trunk_prefix", suggestion: withoutTrunkPrefix }
+      : { detail: "domestic_trunk_prefix" }
   }
-  if (hasMissingPhoneSeparators(value, options)) return "partial_separator"
-  return undefined
+
+  const candidates = completePhoneSeparators(value, options)
+  const first = candidates.next()
+  if (first.done) return undefined
+  if (includeSuggestion && candidates.next().done) {
+    return { detail: "partial_separator", suggestion: first.value }
+  }
+  return { detail: "partial_separator" }
 }
 
+export function validateStrictPhoneNumberJP(
+  value: string,
+  options: StrictPhoneNumberSuggestionOptions,
+): StrictPhoneNumberSuggestionResult
 export function validateStrictPhoneNumberJP<IncludeDetails extends boolean = false>(
   value: string,
   options?: StrictPhoneNumberValidationOptions<IncludeDetails>,
@@ -246,13 +268,14 @@ export function validateStrictPhoneNumberJP(
 ): StrictPhoneNumberResult
 export function validateStrictPhoneNumberJP(
   value: string,
-  options: StrictPhoneNumberValidationOptions = {},
-): StrictPhoneNumberResult<boolean> {
+  options: Partial<StrictPhoneNumberSuggestionOptions> = {},
+): StrictPhoneNumberSuggestionResult {
   const result = checkStrictPhoneNumber(value, options)
-  if (!options.includeDetails || result.ok || result.reason !== "invalid_format") return result
+  const includeSuggestion = options.includeSuggestion === true
+  if ((!options.includeDetails && !includeSuggestion) || result.ok || result.reason !== "invalid_format") return result
 
-  const detail = strictPhoneNumberFormatDetail(value, options)
-  return detail ? { ...result, detail } : result
+  const correction = strictPhoneNumberCorrection(value, options, includeSuggestion)
+  return correction ? { ...result, ...correction } : result
 }
 
 export function isStrictPhoneNumberJP(

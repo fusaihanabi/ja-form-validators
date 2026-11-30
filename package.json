@@ -1,6 +1,6 @@
 {
   "name": "ja-form-validators",
-  "version": "1.7.2",
+  "version": "1.8.0",
   "description": "Tiny TypeScript validators for Japanese form inputs.",
   "type": "module",
   "exports": {

@@ -93,16 +93,16 @@ function checkStrictPhoneNumber(value, { kinds = defaultPhoneNumberKinds, format
         return { ok: false, reason: "format_not_allowed" };
     return { ok: true, kind, format: inputFormat };
 }
-function hasMissingPhoneSeparators(value, options) {
+function* completePhoneSeparators(value, options) {
     if (!/^\+?\d+(?:-\d+)+$/.test(value))
-        return false;
+        return;
     const international = value.startsWith("+");
     const groups = value.split("-");
     if (groups.length >= (international ? 4 : 3))
-        return false;
+        return;
     const unhyphenated = groups.join("");
     if (!checkStrictPhoneNumber(unhyphenated, options).ok)
-        return false;
+        return;
     const existingSeparators = [];
     let offset = 0;
     for (const group of groups.slice(0, -1)) {
@@ -127,26 +127,33 @@ function hasMissingPhoneSeparators(value, options) {
                 unhyphenated.slice(exchangeEnd),
             ].join("-");
             if (checkStrictPhoneNumber(candidate, options).ok)
-                return true;
+                yield candidate;
         }
     }
-    return false;
 }
-function strictPhoneNumberFormatDetail(value, options) {
+function strictPhoneNumberCorrection(value, options, includeSuggestion) {
     const withoutTrunkPrefix = value.replace(/^(\+81-?)0/, "$1");
     if (withoutTrunkPrefix !== value && checkStrictPhoneNumber(withoutTrunkPrefix, options).ok) {
-        return "domestic_trunk_prefix";
+        return includeSuggestion
+            ? { detail: "domestic_trunk_prefix", suggestion: withoutTrunkPrefix }
+            : { detail: "domestic_trunk_prefix" };
     }
-    if (hasMissingPhoneSeparators(value, options))
-        return "partial_separator";
-    return undefined;
+    const candidates = completePhoneSeparators(value, options);
+    const first = candidates.next();
+    if (first.done)
+        return undefined;
+    if (includeSuggestion && candidates.next().done) {
+        return { detail: "partial_separator", suggestion: first.value };
+    }
+    return { detail: "partial_separator" };
 }
 export function validateStrictPhoneNumberJP(value, options = {}) {
     const result = checkStrictPhoneNumber(value, options);
-    if (!options.includeDetails || result.ok || result.reason !== "invalid_format")
+    const includeSuggestion = options.includeSuggestion === true;
+    if ((!options.includeDetails && !includeSuggestion) || result.ok || result.reason !== "invalid_format")
         return result;
-    const detail = strictPhoneNumberFormatDetail(value, options);
-    return detail ? { ...result, detail } : result;
+    const correction = strictPhoneNumberCorrection(value, options, includeSuggestion);
+    return correction ? { ...result, ...correction } : result;
 }
 export function isStrictPhoneNumberJP(value, options = {}) {
     return checkStrictPhoneNumber(value, options).ok;

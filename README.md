@@ -310,6 +310,34 @@ validateStrictPhoneNumberJP("090-12345678", options)
 
 設定型は `StrictPhoneNumberValidationOptions`、詳細コードの型は `StrictPhoneNumberFormatDetail` です。`includeDetails: true` の戻り値は `StrictPhoneNumberResult<true>` で、`reason` が `invalid_format` の場合に任意の `detail` を読めます。省略時は従来の結果形式です。
 
+#### 電話番号の修正候補を取得する
+
+`includeSuggestion: true` を指定すると詳細コードも有効になり、`invalid_format` に対して、同じ `kinds`・`format`・`kindMatching` で通る候補が1つに定まる場合に `suggestion` を返します。候補は `+81` の後の国内用の `0` を1つ除くか、既存のハイフンを残して不足分を補った値です。`ok` は元の入力の判定結果なので、候補は利用者に提示し、選ばれた値を改めて判定できます。
+
+```ts
+import { validateStrictPhoneNumberJP } from "ja-form-validators"
+
+const options = { kinds: ["landline", "mobile"], format: "either", includeSuggestion: true } as const
+
+validateStrictPhoneNumberJP("+81-03-1234-5678", options)
+// { ok: false, reason: "invalid_format", detail: "domestic_trunk_prefix", suggestion: "+81-3-1234-5678" }
+
+validateStrictPhoneNumberJP("090-12345678", options)
+// { ok: false, reason: "invalid_format", detail: "partial_separator", suggestion: "090-1234-5678" }
+
+const mobileAndTollFree = { kinds: ["mobile", "tollFree"], includeSuggestion: true } as const
+
+validateStrictPhoneNumberJP("0800123-4567", mobileAndTollFree)
+// { ok: false, reason: "invalid_format", detail: "partial_separator", suggestion: "0800-123-4567" }
+
+validateStrictPhoneNumberJP("0800123-4567", { ...mobileAndTollFree, kindMatching: "compatible" })
+// { ok: false, reason: "invalid_format", detail: "partial_separator" }
+```
+
+最後の例では `080-0123-4567` と `0800-123-4567` の両方が通るため、`detail` だけを返します。複数種類の修正が同時に必要な場合も、候補は省略します。
+
+設定型は `StrictPhoneNumberSuggestionOptions`、戻り値の型は `StrictPhoneNumberSuggestionResult` です。`ok` が `false` で `reason` が `invalid_format` の場合に、`suggestion` を `string | undefined` として読めます。`includeSuggestion` を省略するか `false` にすると、従来どおり `includeDetails` の指定に応じて詳細コードを返します。
+
 ### 番号の種類を先に確定する `kindMatching`
 
 `validateStrictPhoneNumberJP` と `isStrictPhoneNumberJP` の両方で、`StrictPhoneNumberOptions.kindMatching` に次の値を指定できます。

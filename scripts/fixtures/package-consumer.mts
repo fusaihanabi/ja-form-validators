@@ -15,6 +15,8 @@ import {
   type StrictPhoneNumberFailureReason,
   type StrictPhoneNumberFormatDetail,
   type StrictPhoneNumberOptions,
+  type StrictPhoneNumberSuggestionOptions,
+  type StrictPhoneNumberSuggestionResult,
   type StrictPhoneNumberValidationOptions,
   type ZenkakuFailureReason,
   type ZenkakuOptions,
@@ -60,12 +62,34 @@ if (phoneWithDetail.ok || phoneWithDetail.reason !== "invalid_format") {
 }
 const phoneDetail: StrictPhoneNumberFormatDetail | undefined = phoneWithDetail.detail
 if (phoneDetail !== "domestic_trunk_prefix") throw new Error("Expected a domestic prefix detail")
+// @ts-expect-error Detail-only options do not expose the suggestion.
+void phoneWithDetail.suggestion
 
 const phoneWithoutDetail: ReturnType<typeof validateStrictPhoneNumberJP> =
   validateStrictPhoneNumberJP("+81-03-1234-5678", phoneOptions)
 if (phoneWithoutDetail.ok || phoneWithoutDetail.reason !== "invalid_format" || "detail" in phoneWithoutDetail) {
   throw new Error("Expected the legacy phone format result")
 }
+// @ts-expect-error The default result type does not expose the suggestion.
+void phoneWithoutDetail.suggestion
+
+function checkPhoneSuggestion(includeSuggestion: boolean) {
+  const options: StrictPhoneNumberSuggestionOptions = { ...phoneOptions, includeSuggestion }
+  const result: StrictPhoneNumberSuggestionResult = validateStrictPhoneNumberJP("+81-03-1234-5678", options)
+  if (result.ok || result.reason !== "invalid_format") throw new Error("Expected an invalid phone format")
+
+  const suggestion: string | undefined = result.suggestion
+  if (includeSuggestion) {
+    if (suggestion !== "+81-3-1234-5678" || result.detail !== "domestic_trunk_prefix") {
+      throw new Error("Expected a domestic prefix detail and correction")
+    }
+  } else if ("suggestion" in result || "detail" in result) {
+    throw new Error("Expected the legacy result when suggestions are disabled")
+  }
+}
+
+checkPhoneSuggestion(false)
+checkPhoneSuggestion(true)
 
 const postalOptions = { includeDetails: true } as const satisfies PostalCodeValidationOptions
 const shortPostalCode: PostalCodeResult<true> = validatePostalCodeJP("150-001", postalOptions)
